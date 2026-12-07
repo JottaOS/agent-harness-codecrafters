@@ -1,3 +1,4 @@
+import { exec } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 
 import type { Tool } from "./types";
@@ -47,8 +48,36 @@ const write: Tool = {
   },
   run: async ({ file_path, content }: { file_path: string; content: string }) => {
     writeFile(file_path, content);
-    return "written"
-  }
+    return "written";
+  },
+};
+
+const bash: Tool = {
+  definition: {
+    type: "function",
+    function: {
+      name: "Bash",
+      description: "Execute a shell command",
+      parameters: {
+        type: "object",
+        required: ["command"],
+        properties: {
+          command: {
+            type: "string",
+            description: "The command to execute",
+          },
+        },
+      },
+    },
+  },
+  run: async ({ command }: { command: string }) => {
+    let res = "";
+    exec(command, (err, stdout, stderr) => {
+      res = stdout || stderr;
+    });
+
+    return res;
+  },
 };
 
 const REGISTRY: Record<string, Tool> = {
