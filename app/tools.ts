@@ -1,7 +1,7 @@
-import { exec } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 
 import type { Tool } from "./types";
+import { exec } from "node:child_process";
 
 const read: Tool = {
   definition: {
@@ -47,9 +47,9 @@ const write: Tool = {
     },
   },
   run: async ({ file_path, content }: { file_path: string; content: string }) => {
-    writeFile(file_path, content);
-    return "written";
-  },
+    await writeFile(file_path, content);
+    return "written"
+  }
 };
 
 const bash: Tool = {
@@ -64,25 +64,24 @@ const bash: Tool = {
         properties: {
           command: {
             type: "string",
-            description: "The command to execute",
-          },
-        },
-      },
-    },
+            description: "The command to execute"
+          }
+        }
+      }
+    }
   },
-  run: async ({ command }: { command: string }) => {
-    let res = "";
+  run: async ({ command }: { command: string }) => new Promise((res,) =>
     exec(command, (err, stdout, stderr) => {
-      res = stdout || stderr;
-    });
-
-    return res;
-  },
-};
+      console.log("RUN BASH", { command, stdout, stderr })
+      res(stderr || stdout)
+    }
+  ))
+}
 
 const REGISTRY: Record<string, Tool> = {
   [read.definition.function.name]: read,
   [write.definition.function.name]: write,
+  [bash.definition.function.name]: bash,
 };
 
 export const TOOLS = Object.values(REGISTRY).map((t) => t.definition);
