@@ -1,12 +1,12 @@
 import OpenAI from "openai";
+import type { ChatCompletionMessageParam } from "openai/resources";
+
 import { TOOLS, runTool } from "./tools";
-import type { ChatCompletionMessageParam, } from "openai/resources";
 
 async function main() {
   const [, , flag, prompt] = process.argv;
   const apiKey = process.env.OPENROUTER_API_KEY;
-  const baseURL =
-    process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1";
+  const baseURL = process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1";
   const model = process.env.OPENROUTER_MODEL ?? "anthropic/claude-haiku-4.5";
 
   if (!apiKey) {
@@ -37,7 +37,7 @@ async function main() {
     }
 
     const { message } = response.choices[0];
-    messages.push(message)
+    messages.push(message);
 
     if (!message.tool_calls) {
       console.log(message.content);
@@ -54,19 +54,16 @@ async function main() {
         messages.push({
           role: "tool",
           tool_call_id: toolCall.id,
-          content: result
-        })
+          content: result,
+        });
       } catch (err) {
         console.error(`Error running tool "${toolCall.function.name}": `, err);
         throw err;
       }
     }
-
   }
 
-
   return;
-
 }
 
 main();

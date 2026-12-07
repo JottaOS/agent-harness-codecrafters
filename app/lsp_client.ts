@@ -18,7 +18,7 @@ export class LSPClient {
 
   static async create(): Promise<LSPClient> {
     const client = new LSPClient();
-    const configuration = await client.call("configuration", {}) as {
+    const configuration = (await client.call("configuration", {})) as {
       extensionToLanguage: Record<string, string>;
     };
     client.extensionToLanguage = configuration.extensionToLanguage;
