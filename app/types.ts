@@ -14,3 +14,10 @@ export type Skill = {
   frontmatter: Frontmatter;
   body: string;
 };
+
+export type SkillParserState = "start" | "frontmatter" | "body";
+
+export type KV = {
+  key: string;
+  value: string;
+};

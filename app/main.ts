@@ -24,15 +24,20 @@ async function main() {
     baseURL: baseURL,
   });
 
-  const messages: ChatCompletionMessageParam[] = [{ role: "user", content: prompt }];
+  const messages: ChatCompletionMessageParam[] = [];
 
   const skills = await findAvailableSkills();
-  let systemPrompt = "";
   if (skills.length) {
-    const skillsPrompt = skills.map(skill => `${skill.frontmatter.name}: ${skill.frontmatter.description}`).join("\n");
-    systemPrompt = `You have access to the following skills: \n${skillsPrompt}`
-    messages.push({ role: "system", content: systemPrompt })
+    const skillsPrompt = skills
+      .map((skill) => `${skill.frontmatter.name}: ${skill.frontmatter.description}`)
+      .join("\n");
+    messages.push({
+      role: "system",
+      content: `You have access to the following skills:\n${skillsPrompt}`,
+    });
   }
+
+  messages.push({ role: "user", content: prompt });
 
   while (true) {
     const response = await client.chat.completions.create({

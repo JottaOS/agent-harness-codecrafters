@@ -1,15 +1,10 @@
 import { readFile, readdir } from "node:fs/promises";
 
-import type { Skill } from "./types";
+import type { KV, Skill, SkillParserState } from "./types";
 
 const DIRECTORY = ".claude/skills/";
 const DELIMITER = "---";
 
-type State = "start" | "frontmatter" | "body";
-type KV = {
-  key: string;
-  value: string;
-};
 
 const parseFrontmatterLine = (line: string): KV => {
   const separatorIdx = line.indexOf(":");
@@ -24,22 +19,28 @@ const parseFrontmatterLine = (line: string): KV => {
 
 export const getSkill = async (name: string): Promise<Skill> => {
   const file = await readFile(`${DIRECTORY}${name}/SKILL.md`, "utf-8");
-  const lines = file.split("\n").map((line) => line.trim());
-  let state: State = "start";
+  const lines = file.split(/\r?\n/);
+  let state: SkillParserState = "start";
 
   const frontmatter: Record<string, string> = {};
   const bodyParts: string[] = [];
 
   for (const rawLine of lines) {
-    const line = rawLine.trim();
     switch (state) {
-      case "start":
-        if (line === DELIMITER) {
-          state = "frontmatter";
+      case "start": {
+        const line = rawLine.trim();
+        if (line === "") {
+          break;
         }
+        if (line !== DELIMITER) {
+          throw new Error(`Skill "${name}" must start with a '${DELIMITER}' frontmatter block`);
+        }
+        state = "frontmatter";
         break;
+      }
 
-      case "frontmatter":
+      case "frontmatter": {
+        const line = rawLine.trim();
         if (line === DELIMITER) {
           state = "body";
           break;
@@ -50,49 +51,57 @@ export const getSkill = async (name: string): Promise<Skill> => {
         const { key, value } = parseFrontmatterLine(line);
         frontmatter[key] = value;
         break;
+      }
 
       case "body":
-        bodyParts.push(line);
-        break;
-      default:
+        bodyParts.push(rawLine);
         break;
     }
   }
 
   if (state === "start") {
-    throw new Error("Skill file is empty");
+    throw new Error(`Skill "${name}" file is empty`);
   }
 
   if (state === "frontmatter") {
-    throw new Error("Skill file frontmatter was never closed");
+    throw new Error(`Skill "${name}" frontmatter was never closed`);
   }
 
   if (!frontmatter.name || !frontmatter.description) {
-    throw new Error("Frontmatter name or description not found in skill");
+    throw new Error(`Skill "${name}" frontmatter is missing name or description`);
   }
 
-  if (!bodyParts.length) {
-    throw new Error("Skill file does not have a body");
+  const body = bodyParts.join("\n").trim();
+  if (!body) {
+    throw new Error(`Skill "${name}" does not have a body`);
   }
 
   return {
     frontmatter: { ...frontmatter } as { name: string; description: string },
-    body: bodyParts.join("\n"),
+    body,
   };
 };
 
 export const findAvailableSkills = async (): Promise<Skill[]> => {
-  const files = await readdir(DIRECTORY, { withFileTypes: true });
-  const skills = files.filter((dir) => dir.isDirectory()).map((dir) => dir.name);
-  const promises = skills.map(async skill => {
-    try {
-      return await getSkill(skill)
-    } catch (err) {
-      console.error(err);
-      return null
-    }
+  let entries;
+  try {
+    entries = await readdir(DIRECTORY, { withFileTypes: true });
+  } catch {
+    // No skills directory means no skills.
+    return [];
+  }
 
-  }).filter(skill => skill !== null);
+  const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  const results = await Promise.all(
+    names.map(async (name) => {
+      try {
+        return await getSkill(name);
+      } catch (err) {
+        console.error(err);
+        return null;
+      }
+    }),
+  );
 
-  return await Promise.all(promises);
+  return results.filter((skill): skill is Skill => skill !== null);
 };
