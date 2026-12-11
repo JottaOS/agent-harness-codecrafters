@@ -5,7 +5,6 @@ import type { KV, Skill, SkillParserState } from "./types";
 const DIRECTORY = ".claude/skills/";
 const DELIMITER = "---";
 
-
 const parseFrontmatterLine = (line: string): KV => {
   const separatorIdx = line.indexOf(":");
   if (separatorIdx === -1) {
@@ -17,7 +16,7 @@ const parseFrontmatterLine = (line: string): KV => {
   return { key, value };
 };
 
-export const getSkill = async (name: string): Promise<Skill> => {
+const getSkillContent = async (name: string): Promise<Skill> => {
   const file = await readFile(`${DIRECTORY}${name}/SKILL.md`, "utf-8");
   const lines = file.split(/\r?\n/);
   let state: SkillParserState = "start";
@@ -82,6 +81,15 @@ export const getSkill = async (name: string): Promise<Skill> => {
   };
 };
 
+export const getSkill = async (name: string): Promise<Skill | null> => {
+  try {
+    return await getSkillContent(name);
+  } catch (err) {
+    console.error(err);
+    return null;
+  }
+};
+
 export const findAvailableSkills = async (): Promise<Skill[]> => {
   let entries;
   try {
@@ -92,16 +100,7 @@ export const findAvailableSkills = async (): Promise<Skill[]> => {
   }
 
   const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  const results = await Promise.all(
-    names.map(async (name) => {
-      try {
-        return await getSkill(name);
-      } catch (err) {
-        console.error(err);
-        return null;
-      }
-    }),
-  );
+  const results = await Promise.all(names.map(getSkill));
 
   return results.filter((skill): skill is Skill => skill !== null);
 };
