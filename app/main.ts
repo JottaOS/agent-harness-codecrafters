@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources";
 
-import { findAvailableSkills, getSkill } from "./skills";
+import { findAvailableSkills, getSkillBody } from "./skills";
 import { TOOLS, runTool } from "./tools";
 
 async function main() {
@@ -40,10 +40,9 @@ async function main() {
   const userPrompt: ChatCompletionMessageParam = { role: "user", content: prompt };
 
   if (prompt.startsWith("/")) {
-    const skillName = prompt.slice(1);
-    const skill = await getSkill(skillName);
-    if (skill) {
-      userPrompt.content = skill.body;
+    const body = await getSkillBody(prompt);
+    if (body) {
+      userPrompt.content = body;
     }
   }
 

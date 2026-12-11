@@ -5,6 +5,25 @@ import type { KV, Skill, SkillParserState } from "./types";
 const DIRECTORY = ".claude/skills/";
 const DELIMITER = "---";
 
+// Matches, in order of priority:
+//   $ARGUMENTS[n]  -> group 1 = n
+//   $ARGUMENTS     -> no group
+//   $n             -> group 2 = n
+// The more specific alternative comes first, so "$ARGUMENTS[0]" is never
+// read as "$ARGUMENTS" followed by "[0]".
+
+
+/**
+ * Matches, in order of priority:
+ * - $ARGUMENTS[n]  -> group 1 = n
+ * - $ARGUMENTS     -> no group 
+ * - $n             -> group 2 = n  
+ * The more specific alternative comes first, so "$ARGUMENTS[0]" is never
+ * read as "$ARGUMENTS" followed by "[0]". 
+ */
+const PLACEHOLDER_REGEX = /\$ARGUMENTS\[(\d+)\]|\$ARGUMENTS|\$(\d+)/g;
+
+
 const parseFrontmatterLine = (line: string): KV => {
   const separatorIdx = line.indexOf(":");
   if (separatorIdx === -1) {
@@ -104,3 +123,25 @@ export const findAvailableSkills = async (): Promise<Skill[]> => {
 
   return results.filter((skill): skill is Skill => skill !== null);
 };
+
+export const getSkillBody = async (prompt: string): Promise<string | null> => {
+  const [skillName, ...args] = prompt.slice(1).trim().split(/\s+/);
+  const skill = await getSkill(skillName);
+
+  if (!skill) return null;
+
+  if (!args.length) return skill.body;
+
+  return substituteArguments(skill.body, args);
+};
+
+
+const substituteArguments = (body: string, args: string[]): string =>
+  body.replace(PLACEHOLDER_REGEX, (match, indexed?: string, shorthand?: string) => {
+    const index = indexed ?? shorthand;
+    if (index === undefined) {
+      return args.join(" ");
+    }
+    // Leave the placeholder untouched when there is no argument for it.
+    return args[Number(index)] ?? match;
+  });
