@@ -5,24 +5,15 @@ import type { KV, Skill, SkillParserState } from "./types";
 const DIRECTORY = ".claude/skills/";
 const DELIMITER = "---";
 
-// Matches, in order of priority:
-//   $ARGUMENTS[n]  -> group 1 = n
-//   $ARGUMENTS     -> no group
-//   $n             -> group 2 = n
-// The more specific alternative comes first, so "$ARGUMENTS[0]" is never
-// read as "$ARGUMENTS" followed by "[0]".
-
-
 /**
  * Matches, in order of priority:
  * - $ARGUMENTS[n]  -> group 1 = n
- * - $ARGUMENTS     -> no group 
+ * - $ARGUMENTS     -> no group
  * - $n             -> group 2 = n  
  * The more specific alternative comes first, so "$ARGUMENTS[0]" is never
- * read as "$ARGUMENTS" followed by "[0]". 
+ * read as "$ARGUMENTS" followed by "[0]".
  */
 const PLACEHOLDER_REGEX = /\$ARGUMENTS\[(\d+)\]|\$ARGUMENTS|\$(\d+)/g;
-
 
 const parseFrontmatterLine = (line: string): KV => {
   const separatorIdx = line.indexOf(":");
@@ -124,17 +115,26 @@ export const findAvailableSkills = async (): Promise<Skill[]> => {
   return results.filter((skill): skill is Skill => skill !== null);
 };
 
-export const getSkillBody = async (prompt: string): Promise<string | null> => {
-  const [skillName, ...args] = prompt.slice(1).trim().split(/\s+/);
-  const skill = await getSkill(skillName);
+export const getSkillBodies = async (prompt: string): Promise<string[]> => {
+  const promptParts = prompt.trim().split(/\s+/);
+  const skills: Skill[] = [];
 
-  if (!skill) return null;
+  let nonSkillIndex = 0;
+  for (; nonSkillIndex < promptParts.length; nonSkillIndex++) {
+    const word = promptParts[nonSkillIndex];
+    if (!word.startsWith("/")) {
+      break;
+    }
 
-  if (!args.length) return skill.body;
+    const skill = await getSkill(word);
+    if (!skill) break;
 
-  return substituteArguments(skill.body, args);
+    skills.push(skill);
+  }
+
+  const args = promptParts.slice(nonSkillIndex);
+  return skills.map((skill) => (args.length ? substituteArguments(skill.body, args) : skill.body));
 };
-
 
 const substituteArguments = (body: string, args: string[]): string =>
   body.replace(PLACEHOLDER_REGEX, (match, indexed?: string, shorthand?: string) => {

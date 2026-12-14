@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources";
 
-import { findAvailableSkills, getSkillBody } from "./skills";
+import { findAvailableSkills, getSkillBodies } from "./skills";
 import { TOOLS, runTool } from "./tools";
 
 async function main() {
@@ -37,16 +37,14 @@ async function main() {
     });
   }
 
-  const userPrompt: ChatCompletionMessageParam = { role: "user", content: prompt };
-
   if (prompt.startsWith("/")) {
-    const body = await getSkillBody(prompt);
-    if (body) {
-      userPrompt.content = body;
+    const bodies = await getSkillBodies(prompt);
+    for (const body of bodies) {
+      messages.push({ role: "user", content: body });
     }
+  } else {
+    messages.push({ role: "user", content: prompt });
   }
-
-  messages.push(userPrompt);
 
   while (true) {
     const response = await client.chat.completions.create({
