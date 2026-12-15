@@ -1,8 +1,8 @@
 import { exec } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 
-import { getSkillBodies } from "./skills";
-import type { Tool } from "./types";
+import { getSkillsWithArgs, runSkill } from "./skills";
+import type { LLMContext, Tool } from "./types";
 
 const read: Tool = {
   definition: {
@@ -95,10 +95,12 @@ const skill: Tool = {
       },
     },
   },
-  run: async ({ name, args }: { name: string; args?: string }) => {
+  run: async (skillData: { name: string; args?: string }, context: LLMContext): Promise<string> => {
+    const { name, args } = skillData;
     const prompt = args ? `/${name} ${args}` : `/${name}`;
-    const bodies = await getSkillBodies(prompt);
-    return bodies.join("");
+    const skills = await getSkillsWithArgs(prompt);
+    const promises = skills.map((s) => runSkill({ skill: s, ...context }));
+    return (await Promise.all(promises)).join("");
   },
 };
 
@@ -111,8 +113,11 @@ const REGISTRY: Record<string, Tool> = {
 
 export const TOOLS = Object.values(REGISTRY).map((t) => t.definition);
 
-export async function runTool(name: string, rawArgs: string): Promise<string> {
-  const tool = REGISTRY[name];
-  if (!tool) throw new Error(`Tool "${name}" not implemented.`);
-  return tool.run(JSON.parse(rawArgs));
+export async function runTool(
+  toolCall: { name: string; rawArgs: string },
+  context: LLMContext,
+): Promise<string> {
+  const tool = REGISTRY[toolCall.name];
+  if (!tool) throw new Error(`Tool "${toolCall.name}" not implemented.`);
+  return tool.run(JSON.parse(toolCall.rawArgs), context);
 }

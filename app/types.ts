@@ -1,13 +1,15 @@
+import type OpenAI from "openai";
 import type { ChatCompletionFunctionTool } from "openai/resources";
 
 export type Tool = {
   definition: ChatCompletionFunctionTool;
-  run: (args: any) => Promise<string>;
+  run: (args: any, context: LLMContext) => Promise<string>;
 };
 
-type Frontmatter = {
+export type Frontmatter = {
   name: string;
   description: string;
+  context?: "fork";
 };
 
 export type Skill = {
@@ -20,4 +22,9 @@ export type SkillParserState = "start" | "frontmatter" | "body";
 export type KV = {
   key: string;
   value: string;
+};
+
+export type LLMContext = {
+  model: string;
+  client: OpenAI;
 };

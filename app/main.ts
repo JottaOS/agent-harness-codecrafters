@@ -1,8 +1,6 @@
 import OpenAI from "openai";
-import type { ChatCompletionMessageParam } from "openai/resources";
 
-import { findAvailableSkills, getSkillBodies } from "./skills";
-import { TOOLS, runTool } from "./tools";
+import { prepareInitialMessages, runAgentLoop } from "./agents";
 
 async function main() {
   const [, , flag, prompt] = process.argv;
@@ -24,68 +22,10 @@ async function main() {
     baseURL: baseURL,
   });
 
-  const messages: ChatCompletionMessageParam[] = [];
+  const messages = await prepareInitialMessages({ client, model, prompt });
+  const content = await runAgentLoop({ client, model, messages });
 
-  const skills = await findAvailableSkills();
-  if (skills.length) {
-    const skillsPrompt = skills
-      .map((skill) => `${skill.frontmatter.name}: ${skill.frontmatter.description}`)
-      .join("\n");
-    messages.push({
-      role: "system",
-      content: `You have access to the following skills:
-        ${skillsPrompt}
-        If a skill matches the user's request, call the Skill tool with its name
-        and follow the instructions it returns.`,
-    });
-  }
-
-  if (prompt.startsWith("/")) {
-    const bodies = await getSkillBodies(prompt);
-    for (const body of bodies) {
-      messages.push({ role: "user", content: body });
-    }
-  } else {
-    messages.push({ role: "user", content: prompt });
-  }
-
-  while (true) {
-    const response = await client.chat.completions.create({
-      model: model,
-      messages,
-      tools: TOOLS,
-    });
-
-    if (!response.choices || response.choices.length === 0) {
-      throw new Error("no choices in response");
-    }
-
-    const { message } = response.choices[0];
-    messages.push(message);
-
-    if (!message.tool_calls) {
-      console.log(message.content);
-      break;
-    }
-
-    for (const toolCall of message.tool_calls) {
-      if (toolCall.type !== "function") {
-        throw new Error("Custom toolcalls not implemented yet.");
-      }
-
-      try {
-        const result = await runTool(toolCall.function.name, toolCall.function.arguments);
-        messages.push({
-          role: "tool",
-          tool_call_id: toolCall.id,
-          content: result,
-        });
-      } catch (err) {
-        console.error(`Error running tool "${toolCall.function.name}": `, err);
-        throw err;
-      }
-    }
-  }
+  console.log(content);
 
   return;
 }

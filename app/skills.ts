@@ -1,6 +1,9 @@
 import { readFile, readdir } from "node:fs/promises";
 
-import type { KV, Skill, SkillParserState } from "./types";
+import OpenAI from "openai";
+
+import { runAgentLoop } from "./agents";
+import type { Frontmatter, KV, Skill, SkillParserState } from "./types";
 
 const DIRECTORY = ".claude/skills/";
 const DELIMITER = "---";
@@ -86,7 +89,7 @@ const getSkillContent = async (name: string): Promise<Skill> => {
   }
 
   return {
-    frontmatter: { ...frontmatter } as { name: string; description: string },
+    frontmatter: { ...frontmatter } as Frontmatter,
     body,
   };
 };
@@ -115,7 +118,11 @@ export const findAvailableSkills = async (): Promise<Skill[]> => {
   return results.filter((skill): skill is Skill => skill !== null);
 };
 
-export const getSkillBodies = async (prompt: string): Promise<string[]> => {
+/**
+ * Retrieves all skills invoked by the prompt, with $ARGUMENTS replaced
+ * with their corresponding values
+ */
+export const getSkillsWithArgs = async (prompt: string): Promise<Skill[]> => {
   const promptParts = prompt.trim().split(/\s+/);
   const skills: Skill[] = [];
 
@@ -133,7 +140,9 @@ export const getSkillBodies = async (prompt: string): Promise<string[]> => {
   }
 
   const args = promptParts.slice(nonSkillIndex);
-  return skills.map((skill) => (args.length ? substituteArguments(skill.body, args) : skill.body));
+  return skills.map((skill) =>
+    args.length ? { ...skill, body: substituteArguments(skill.body, args) } : skill,
+  );
 };
 
 const substituteArguments = (body: string, args: string[]): string =>
@@ -145,3 +154,19 @@ const substituteArguments = (body: string, args: string[]): string =>
     // Leave the placeholder untouched when there is no argument for it.
     return args[Number(index)] ?? match;
   });
+
+export const runSkill = async ({
+  skill,
+  client,
+  model,
+}: {
+  skill: Skill;
+  client: OpenAI;
+  model: string;
+}): Promise<string> => {
+  if (!skill.frontmatter.context || skill.frontmatter.context !== "fork") {
+    return skill.body;
+  }
+
+  return await runAgentLoop({ model, client, messages: [{ role: "user", content: skill.body }] });
+};
