@@ -1,6 +1,7 @@
 import { exec } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 
+import { getSkillBodies } from "./skills";
 import type { Tool } from "./types";
 
 const read: Tool = {
@@ -78,10 +79,34 @@ const bash: Tool = {
     ),
 };
 
+const skill: Tool = {
+  definition: {
+    type: "function",
+    function: {
+      name: "Skill",
+      description: "Load a skill's instructions into the conversation",
+      parameters: {
+        type: "object",
+        required: ["name"],
+        properties: {
+          name: { type: "string", description: "The name of the skill to use" },
+          args: { type: "string", description: "Optional arguments for the skill" },
+        },
+      },
+    },
+  },
+  run: async ({ name, args }: { name: string; args?: string }) => {
+    const prompt = args ? `/${name} ${args}` : `/${name}`;
+    const bodies = await getSkillBodies(prompt);
+    return bodies.join("");
+  },
+};
+
 const REGISTRY: Record<string, Tool> = {
   [read.definition.function.name]: read,
   [write.definition.function.name]: write,
   [bash.definition.function.name]: bash,
+  [skill.definition.function.name]: skill,
 };
 
 export const TOOLS = Object.values(REGISTRY).map((t) => t.definition);

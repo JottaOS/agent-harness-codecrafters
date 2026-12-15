@@ -33,7 +33,10 @@ async function main() {
       .join("\n");
     messages.push({
       role: "system",
-      content: `You have access to the following skills:\n${skillsPrompt}`,
+      content: `You have access to the following skills:
+        ${skillsPrompt}
+        If a skill matches the user's request, call the Skill tool with its name
+        and follow the instructions it returns.`,
     });
   }
 
