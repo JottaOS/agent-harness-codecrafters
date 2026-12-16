@@ -6,6 +6,8 @@ export type Tool = {
   run: (args: any, context: LLMContext) => Promise<string>;
 };
 
+export type LSPOperation = "goToDefinition";
+
 export type Frontmatter = {
   name: string;
   description: string;

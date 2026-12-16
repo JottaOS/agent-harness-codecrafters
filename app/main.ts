@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 
 import { prepareInitialMessages, runAgentLoop } from "./agents";
+import { LSPClient } from "./lsp_client";
 
 async function main() {
   const [, , flag, prompt] = process.argv;
@@ -22,6 +23,7 @@ async function main() {
     baseURL: baseURL,
   });
 
+  await LSPClient.fromEnvironment();
   const messages = await prepareInitialMessages({ client, model, prompt });
   const content = await runAgentLoop({ client, model, messages });
 

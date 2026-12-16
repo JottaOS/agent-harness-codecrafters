@@ -2,7 +2,7 @@ import { exec } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 
 import { getSkillsWithArgs, runSkill } from "./skills";
-import type { LLMContext, Tool } from "./types";
+import type { LLMContext, LSPOperation, Tool } from "./types";
 
 const read: Tool = {
   definition: {
@@ -104,11 +104,57 @@ const skill: Tool = {
   },
 };
 
+const lsp: Tool = {
+  definition: {
+    type: "function",
+    function: {
+      name: "LSP",
+      description: "Returns the file, line, and character where a symbol is defined.",
+      parameters: {
+        type: "object",
+        properties: {
+          operation: {
+            type: "string",
+            enum: ["goToDefinition"],
+          },
+          filePath: {
+            type: "string",
+            description:
+              "Absolute path, or a path relative to the agent's current working directory.",
+          },
+          line: {
+            type: "integer",
+            minimum: 1,
+            description: "1-based line number of the symbol.",
+          },
+          character: {
+            type: "integer",
+            minimum: 1,
+            description:
+              "1-based character offset in UTF-16 code units (same as character count for ASCII).",
+          },
+        },
+        required: ["operation", "filePath", "line", "character"],
+      },
+    },
+  },
+  run: (args: {
+    operation: LSPOperation;
+    filePath: string;
+    line: number;
+    character: number;
+  }): Promise<string> => {
+    console.error(args);
+    return new Promise((res) => res("LSP is not implemented yet."));
+  },
+};
+
 const REGISTRY: Record<string, Tool> = {
   [read.definition.function.name]: read,
   [write.definition.function.name]: write,
   [bash.definition.function.name]: bash,
   [skill.definition.function.name]: skill,
+  [lsp.definition.function.name]: lsp,
 };
 
 export const TOOLS = Object.values(REGISTRY).map((t) => t.definition);
