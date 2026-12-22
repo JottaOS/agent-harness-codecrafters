@@ -1,8 +1,18 @@
 import { exec } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { LSPClient } from "./lsp_client";
 import { getSkillsWithArgs, runSkill } from "./skills";
-import type { LLMContext, LSPOperation, Tool } from "./types";
+import type { LLMContext, LOC, LSPOperation, Tool } from "./types";
+
+let lspClient: LSPClient | null = null;
+const openedFiles = new Set<string>();
+
+export function setLSPClient(client: LSPClient | null) {
+  lspClient = client;
+}
 
 const read: Tool = {
   definition: {
@@ -138,14 +148,36 @@ const lsp: Tool = {
       },
     },
   },
-  run: (args: {
+  run: async (args: {
     operation: LSPOperation;
     filePath: string;
     line: number;
     character: number;
   }): Promise<string> => {
-    console.error(args);
-    return new Promise((res) => res("LSP is not implemented yet."));
+    if (!lspClient) return "LSP not available";
+
+    const absolutePath = path.resolve(process.cwd(), args.filePath);
+    const uri = pathToFileURL(absolutePath).href;
+
+    if (!openedFiles.has(uri)) {
+      await lspClient.notify("textDocument/didOpen", {
+        textDocument: {
+          uri,
+          languageId: lspClient.extensionToLanguage[path.extname(absolutePath)],
+          version: 1,
+          text: await readFile(absolutePath, "utf8"),
+        },
+      });
+      openedFiles.add(uri);
+    }
+
+    const loc = (await lspClient.request("textDocument/definition", {
+      textDocument: { uri },
+      position: { line: args.line - 1, character: args.character - 1 },
+    })) as LOC;
+
+    const rel = path.relative(process.cwd(), fileURLToPath(loc.uri));
+    return `Defined in ${rel}:${loc.range.start.line + 1}:${loc.range.start.character + 1}`;
   },
 };
 

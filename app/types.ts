@@ -30,3 +30,5 @@ export type LLMContext = {
   model: string;
   client: OpenAI;
 };
+
+export type LOC = { uri: string; range: { start: { line: number; character: number } } };
