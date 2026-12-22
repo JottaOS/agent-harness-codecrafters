@@ -6,7 +6,7 @@ export type Tool = {
   run: (args: any, context: LLMContext) => Promise<string>;
 };
 
-export type LSPOperation = "goToDefinition";
+export type LSPOperation = "goToDefinition" | "findReferences";
 
 export type Frontmatter = {
   name: string;

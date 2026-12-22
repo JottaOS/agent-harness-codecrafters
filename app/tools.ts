@@ -125,7 +125,7 @@ const lsp: Tool = {
         properties: {
           operation: {
             type: "string",
-            enum: ["goToDefinition"],
+            enum: ["goToDefinition", "findReferences"],
           },
           filePath: {
             type: "string",
@@ -171,13 +171,31 @@ const lsp: Tool = {
       openedFiles.add(uri);
     }
 
-    const loc = (await lspClient.request("textDocument/definition", {
-      textDocument: { uri },
-      position: { line: args.line - 1, character: args.character - 1 },
-    })) as LOC;
+    if (args.operation === "goToDefinition") {
+      const loc = (await lspClient.request("textDocument/definition", {
+        textDocument: { uri },
+        position: { line: args.line - 1, character: args.character - 1 },
+      })) as LOC;
 
-    const rel = path.relative(process.cwd(), fileURLToPath(loc.uri));
-    return `Defined in ${rel}:${loc.range.start.line + 1}:${loc.range.start.character + 1}`;
+      const rel = path.relative(process.cwd(), fileURLToPath(loc.uri));
+      return `Defined in ${rel}:${loc.range.start.line + 1}:${loc.range.start.character + 1}`;
+    }
+
+    if (args.operation === "findReferences") {
+      const locs = (await lspClient.request("textDocument/references", {
+        textDocument: { uri },
+        position: { line: args.line - 1, character: args.character - 1 },
+        context: { includeDeclaration: true },
+      })) as LOC[];
+
+      const lines = locs.map((loc) => {
+        const rel = path.relative(process.cwd(), fileURLToPath(loc.uri));
+        return `${rel}:${loc.range.start.line + 1}:${loc.range.start.character + 1}`;
+      });
+      return `Found ${locs.length} references:\n${lines.join("\n")}`;
+    }
+
+    return `Operation "${args.operation}" not implemented.`;
   },
 };
 
