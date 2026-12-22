@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources";
 
 import { findAvailableSkills, getSkillsWithArgs, runSkill } from "./skills";
-import { TOOLS, runTool } from "./tools";
+import { TOOLS, collectNewDiagnostics, runTool } from "./tools";
 
 export const prepareInitialMessages = async ({
   client,
@@ -90,5 +90,8 @@ export const runAgentLoop = async ({
         throw err;
       }
     }
+
+    const last = messages.at(-1);
+    if (last?.role === "tool") last.content += await collectNewDiagnostics();
   }
 };

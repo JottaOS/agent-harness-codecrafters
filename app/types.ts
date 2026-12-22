@@ -31,4 +31,17 @@ export type LLMContext = {
   client: OpenAI;
 };
 
+export type Notification = {
+  cursor: number;
+  notifications: {
+    method: string;
+    params: { uri: string; version?: number | null; diagnostics: Diagnostic[] };
+  }[];
+};
+
+export type Diagnostic = {
+  range: { start: { line: number; character: number } };
+  message: string;
+};
+
 export type LOC = { uri: string; range: { start: { line: number; character: number } } };

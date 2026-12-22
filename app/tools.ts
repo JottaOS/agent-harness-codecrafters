@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { LSPClient } from "./lsp_client";
 import { getSkillsWithArgs, runSkill } from "./skills";
-import type { LLMContext, LOC, LSPOperation, Tool } from "./types";
+import type { LLMContext, LOC, LSPOperation, Notification, Tool } from "./types";
 
 let lspClient: LSPClient | null = null;
 
@@ -38,6 +38,47 @@ const openFileLSP = async (client: LSPClient, filePath: string) => {
   }
 };
 
+let cursor = 0;
+// uri -> formatted diagnostics: latest accepted report, and what the model last saw
+const currentDiagnostics = new Map<string, string[]>();
+const shownDiagnostics = new Map<string, string[]>();
+
+export const collectNewDiagnostics = async (): Promise<string> => {
+  if (!lspClient) return "";
+
+  const batch = (await lspClient.notifications(cursor)) as Notification;
+  cursor = batch.cursor;
+
+  for (const { method, params } of batch.notifications) {
+    if (method !== "textDocument/publishDiagnostics") continue;
+    const { uri, version, diagnostics } = params;
+    // skip old reports
+    if (version != null && version !== openedFiles.get(uri)) continue;
+
+    currentDiagnostics.set(
+      uri,
+      diagnostics.map(
+        ({ range: { start }, message }) =>
+          `  [Line ${start.line + 1}:${start.character + 1}] ${message}`,
+      ),
+    );
+  }
+
+  let output = "";
+  for (const [uri, lines] of currentDiagnostics) {
+    const fresh = lines.filter((line) => !shownDiagnostics.get(uri)?.includes(line));
+    shownDiagnostics.set(uri, lines);
+    if (fresh.length) {
+      output += `\n\n${path.relative(process.cwd(), fileURLToPath(uri))}:\n${fresh.join("\n")}`;
+    }
+  }
+
+  return (
+    output &&
+    `\n\n<new-diagnostics>The following new diagnostic issues were detected:${output}</new-diagnostics>`
+  );
+};
+
 const read: Tool = {
   definition: {
     type: "function",
@@ -64,7 +105,8 @@ const write: Tool = {
     type: "function",
     function: {
       name: "Write",
-      description: "Write content to a file",
+      description:
+        "Write content to a file. Later tool results may include <new-diagnostics>: type errors caused by your edits, possibly in other files. Use them to repair your changes.",
       parameters: {
         type: "object",
         required: ["file_path", "content"],
@@ -98,6 +140,8 @@ const write: Tool = {
       });
 
       openedFiles.set(uri, version + 1);
+    } else if (lspClient.extensionToLanguage[path.extname(file_path)]) {
+      await openFileLSP(lspClient, file_path);
     }
 
     return "written";
@@ -160,7 +204,8 @@ const lsp: Tool = {
     type: "function",
     function: {
       name: "LSP",
-      description: "Returns the file, line, and character where a symbol is defined.",
+      description:
+        "Returns the file, line, and character where a symbol is defined (goToDefinition) or used (findReferences).",
       parameters: {
         type: "object",
         properties: {
