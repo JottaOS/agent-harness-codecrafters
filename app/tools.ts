@@ -8,11 +8,35 @@ import { getSkillsWithArgs, runSkill } from "./skills";
 import type { LLMContext, LOC, LSPOperation, Tool } from "./types";
 
 let lspClient: LSPClient | null = null;
-const openedFiles = new Set<string>();
+
+// records uri + version
+const openedFiles = new Map<string, number>();
 
 export function setLSPClient(client: LSPClient | null) {
   lspClient = client;
 }
+
+const getAbsPathAndUri = (relativePath: string) => {
+  const absolutePath = path.resolve(process.cwd(), relativePath);
+  const uri = pathToFileURL(absolutePath).href;
+
+  return { absolutePath, uri };
+};
+
+const openFileLSP = async (client: LSPClient, filePath: string) => {
+  const { absolutePath, uri } = getAbsPathAndUri(filePath);
+  if (!openedFiles.has(uri)) {
+    await client.notify("textDocument/didOpen", {
+      textDocument: {
+        uri,
+        languageId: client.extensionToLanguage[path.extname(absolutePath)],
+        version: 1,
+        text: await readFile(absolutePath, "utf8"),
+      },
+    });
+    openedFiles.set(uri, 1);
+  }
+};
 
 const read: Tool = {
   definition: {
@@ -59,6 +83,23 @@ const write: Tool = {
   },
   run: async ({ file_path, content }: { file_path: string; content: string }) => {
     await writeFile(file_path, content);
+    if (!lspClient) return "written";
+
+    const { uri } = getAbsPathAndUri(file_path);
+    const version = openedFiles.get(uri);
+
+    if (version !== undefined) {
+      await lspClient.notify("textDocument/didChange", {
+        textDocument: {
+          uri,
+          version: version + 1,
+        },
+        contentChanges: [{ text: content }],
+      });
+
+      openedFiles.set(uri, version + 1);
+    }
+
     return "written";
   },
 };
@@ -156,21 +197,9 @@ const lsp: Tool = {
   }): Promise<string> => {
     if (!lspClient) return "LSP not available";
 
-    const absolutePath = path.resolve(process.cwd(), args.filePath);
-    const uri = pathToFileURL(absolutePath).href;
+    await openFileLSP(lspClient, args.filePath);
 
-    if (!openedFiles.has(uri)) {
-      await lspClient.notify("textDocument/didOpen", {
-        textDocument: {
-          uri,
-          languageId: lspClient.extensionToLanguage[path.extname(absolutePath)],
-          version: 1,
-          text: await readFile(absolutePath, "utf8"),
-        },
-      });
-      openedFiles.add(uri);
-    }
-
+    const { uri } = getAbsPathAndUri(args.filePath);
     if (args.operation === "goToDefinition") {
       const loc = (await lspClient.request("textDocument/definition", {
         textDocument: { uri },
